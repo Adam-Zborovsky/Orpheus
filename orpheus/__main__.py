@@ -67,6 +67,7 @@ def main() -> int:
 
     controller.state_changed.connect(pill.set_state)
     controller.level_changed.connect(pill.set_level)
+    controller.live_preview.connect(pill.set_live_preview)
     controller.error.connect(pill.set_message)
     controller.error.connect(tray.show_error)
     controller.notice.connect(tray.show_notice)

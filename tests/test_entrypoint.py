@@ -136,6 +136,9 @@ def make_entry_fakes(monkeypatch, tmp_path, *, invalid_config=False,
         def set_level(self, value):
             self.levels.append(value)
 
+        def set_live_preview(self, text):
+            self.preview = text
+
         def set_message(self, value):
             self.messages.append(value)
 
@@ -181,6 +184,7 @@ def make_entry_fakes(monkeypatch, tmp_path, *, invalid_config=False,
             self.settings = settings
             self.state_changed = FakeSignal()
             self.level_changed = FakeSignal()
+            self.live_preview = FakeSignal()
             self.error = FakeSignal()
             self.notice = FakeSignal()
             self.status_changed = FakeSignal()

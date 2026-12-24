@@ -255,3 +255,15 @@ def test_limit_notification_keeps_original_callback_across_stop_start_race(monke
         capture.stop()
     assert not worker.is_alive()
     assert notifications == ["old"]
+
+def test_preview_window_is_bounded_independent_and_preserves_start():
+    capture = AudioCapture(samplerate=2, max_seconds=15)
+    count, empty = capture.preview_snapshot()
+    assert count == empty.size == 0
+    for chunk in np.arange(35).reshape(5, 7):
+        capture._buffer.append(chunk)
+    count, tail = capture.preview_snapshot()
+    assert count == 30
+    np.testing.assert_array_equal(tail, np.arange(6, 30))
+    tail.fill(0)
+    np.testing.assert_array_equal(capture.stop(), np.arange(30))

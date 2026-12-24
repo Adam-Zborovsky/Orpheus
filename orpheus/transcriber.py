@@ -107,6 +107,17 @@ class Transcriber:
                 log.warning("model load failed on %s/%s: %s", device, compute_type, exc)
         raise RuntimeError(f"could not load Whisper model: {last_exc}")
 
+    def preview(self, audio: np.ndarray, language_mode: str = "auto") -> str:
+        """Decode a provisional window with one greedy pass and no retries."""
+        if not audio.size:
+            return ""
+        self.load()
+        segments, _ = self._model.transcribe(
+            audio, language=resolve_language(language_mode), vad_filter=True,
+            beam_size=1, temperature=0.0,
+        )
+        return " ".join(seg.text.strip() for seg in segments).strip()
+
     def transcribe(self, audio: np.ndarray, language_mode: str = "auto",
                    vocabulary: list[str] = ()) -> TranscriptionResult:
         self.load()

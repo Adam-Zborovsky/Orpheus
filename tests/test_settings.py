@@ -21,6 +21,7 @@ def test_missing_file_returns_defaults(tmp_path: Path):
     assert settings.language == "auto"
     assert settings.delivery == "type"
     assert settings.max_recording_seconds == 1800
+    assert settings.live_transcription is False
 
 
 def test_round_trip(tmp_path: Path):
@@ -33,6 +34,7 @@ def test_round_trip(tmp_path: Path):
         cleanup_enabled=False,
         vocabulary=["Orpheus", "Zborovsky"],
         delivery="paste",
+        live_transcription=True,
     )
     save_settings(path, original)
     assert load_settings(path) == original

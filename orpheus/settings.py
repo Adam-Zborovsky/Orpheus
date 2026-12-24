@@ -66,6 +66,7 @@ class Settings:
     vocabulary: list[str] = field(default_factory=list)
     delivery: str = "type"  # type | paste
     history_enabled: bool = True
+    live_transcription: bool = False
 
 
 class SettingsError(ValueError):
@@ -94,7 +95,7 @@ def validate_settings(settings: Settings) -> None:
         if not isinstance(getattr(settings, name), str):
             raise SettingsError(f"{name}: expected a string")
 
-    for name in ("cleanup_enabled", "history_enabled"):
+    for name in ("cleanup_enabled", "history_enabled", "live_transcription"):
         if type(getattr(settings, name)) is not bool:
             raise SettingsError(f"{name}: expected true or false")
 

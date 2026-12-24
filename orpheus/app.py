@@ -12,7 +12,7 @@ from functools import partial
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import QObject, QThread, Qt, Signal, Slot
+from PySide6.QtCore import QObject, QThread, QTimer, Qt, Signal, Slot
 
 from .audio import AudioCapture, AudioStopError
 from .cleanup import Cleanup, OllamaProvider
@@ -198,6 +198,7 @@ class AppController(QObject):
     status_changed = Signal(str)
     backend_changed = Signal(str)
     level_changed = Signal(float)
+    live_preview = Signal(str)
     notice = Signal(str)
     error = Signal(str)
     recovery_changed = Signal()
@@ -230,6 +231,11 @@ class AppController(QObject):
         self._callbacks: dict[int, Callable] = {}
         self._next_job = 0
         self._pipeline_active = False
+        self._preview_active = False
+        self._preview_samples = 0
+        self._preview_timer = QTimer(self)
+        self._preview_timer.setInterval(1000)
+        self._preview_timer.timeout.connect(self._request_preview)
         self._pending_job = None
         self._pending_settings = None
         self._model_generation = 0
@@ -338,7 +344,8 @@ class AppController(QObject):
                 self._fail(f"Settings could not be applied: {exc}. Open Settings to correct them.")
 
     def preload(self):
-        if self._shutting_down or self._preload_generation == self._model_generation:
+        if (self._shutting_down or self._preview_active
+                or self._preload_generation == self._model_generation):
             return
         generation = self._model_generation
         self._preload_generation = generation
@@ -454,16 +461,57 @@ class AppController(QObject):
                 self.state_changed.emit("error")
                 return
             self._machine.state = State.LISTENING
+            if self._session.settings.live_transcription:
+                self._preview_samples = 0
+                self._preview_timer.start()
             self.target_changed.emit(self._session.target)
             record_event("capture_started")
             minutes = self._settings.max_recording_seconds // 60
             self._set_status(f"Recording · up to {minutes} minutes · press hotkey to stop")
             self.state_changed.emit("listening")
 
+    @Slot()
+    def _request_preview(self):
+        session = self._session
+        if (self._shutting_down or self._machine.state is not State.LISTENING
+                or session is None or not self._preview_timer.isActive()
+                or self._preview_active or self._pipeline_active
+                or self._preload_generation is not None
+                or not self._transcriber.active_device):
+            return
+        try:
+            samples, audio = self._capture.preview_snapshot()
+        except Exception:
+            self._clear_preview()
+            return
+        if samples <= self._preview_samples or not audio.size:
+            return
+        self._preview_samples = samples
+        self._preview_active = True
+        self._spawn(partial(self._transcriber.preview, audio, session.settings.language),
+                    partial(self._on_preview_done, session))
+
+    def _on_preview_done(self, session, result):
+        self._preview_active = False
+        if (not self._shutting_down and self._session is session
+                and self._machine.state is State.LISTENING
+                and self._preview_timer.isActive()):
+            if isinstance(result, Exception):
+                self._clear_preview()
+            else:
+                self.live_preview.emit(result)
+        self._launch_pending()
+
+    def _clear_preview(self):
+        if self._preview_timer.isActive():
+            self._preview_timer.stop()
+            self.live_preview.emit("")
+
     def _stop_recording(self):
         session = self._session
         if session is None:
             return
+        self._clear_preview()
         try:
             audio = self._capture.stop()
         except AudioStopError as exc:
@@ -478,12 +526,14 @@ class AppController(QObject):
         self._machine.state = State.PROCESSING
         record_event("capture_stopped")
         self._pending_job = (session, audio)
-        self._set_status("Waiting for previous work" if self._pipeline_active else "Transcribing")
+        waiting = self._pipeline_active or self._preview_active
+        self._set_status("Waiting for previous work" if waiting else "Transcribing")
         self.state_changed.emit("processing")
         self._launch_pending()
 
     def _launch_pending(self):
-        if self._pipeline_active or self._pending_job is None or self._shutting_down:
+        if (self._pipeline_active or self._preview_active
+                or self._pending_job is None or self._shutting_down):
             return
         session, audio = self._pending_job
         self._pending_job = None
@@ -499,6 +549,7 @@ class AppController(QObject):
             partial(self._on_pipeline_done, session))
 
     def _cancel_session(self):
+        self._clear_preview()
         if self._session is not None:
             self._session.cancel.set()
         self._session = None
@@ -626,6 +677,7 @@ class AppController(QObject):
         if self._shutting_down:
             return
         self._shutting_down = True
+        self._clear_preview()
         record_event("shutdown_started")
         self._armed_retry = None
         if self._session is not None:

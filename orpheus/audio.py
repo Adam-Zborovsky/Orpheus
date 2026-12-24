@@ -68,6 +68,22 @@ class RingBuffer:
                 return True
             return False
 
+    def snapshot_tail(self, seconds: float) -> tuple[int, np.ndarray]:
+        """Return cumulative sample count and an independent recent window."""
+        remaining = _sample_limit(seconds, self._samplerate)
+        parts = []
+        with self._lock:
+            total = self._samples
+            for chunk in reversed(self._chunks):
+                parts.append(chunk[-remaining:])
+                remaining -= chunk.size
+                if remaining <= 0:
+                    break
+        # Appended chunks are immutable. Copy outside the microphone lock.
+        if not parts:
+            return total, np.empty(0, dtype=np.float32)
+        return total, np.concatenate(parts[::-1])
+
     def get(self) -> np.ndarray:
         with self._lock:
             if not self._chunks:
@@ -118,6 +134,9 @@ class AudioCapture:
     def is_recording(self) -> bool:
         with self._lock:
             return self._active
+
+    def preview_snapshot(self) -> tuple[int, np.ndarray]:
+        return self._buffer.snapshot_tail(12)
 
     def set_max_seconds(self, seconds: float) -> None:
         """Change the capture limit while stopped, clearing any old samples."""

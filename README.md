@@ -10,6 +10,12 @@ Local voice dictation for Windows. Press a global shortcut, speak, then press it
 - Successful CPU startup is silent. The tray and Settings show model readiness and the active backend/precision.
 - Right-click the tray icon for **Settings**, **Transcription history**, **Recover text / errors**, and **Quit**.
 
+### Live transcription
+
+In Settings under **History and delivery**, enable **Show live transcription while recording** to see provisional words while you speak. Press your usual shortcut once to start and again to finish. You can release the keys immediately. The preview covers the latest 12 seconds of audio. Words can change or scroll away as you speak. Slower machines may skip updates.
+
+On stop, Orpheus transcribes the entire recording, applies your usual cleanup and history settings, and inserts the result once. This final pass can take time. Preview text stays out of the clipboard, history, and destination app. Leave the option off for the original recording workflow.
+
 ![Settings](docs/reviews/2026-10-23/after/settings.png)
 
 ![Status states on light and dark backgrounds](docs/reviews/2026-10-23/after/pill-states.png)

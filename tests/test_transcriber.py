@@ -188,3 +188,20 @@ def test_transcribe_joins_segments_and_passes_options():
     assert call["language"] == "he"
     assert call["initial_prompt"] == "Glossary: Orpheus."
     assert call["vad_filter"] is True
+
+def test_preview_uses_fast_decode_without_changing_final_options():
+    calls = []
+
+    def decode(audio, **options):
+        calls.append(options)
+        return iter([SimpleNamespace(text=" שלום ")]), SimpleNamespace(language="he", duration=1)
+
+    transcriber = Transcriber(model_factory=lambda *args: SimpleNamespace(transcribe=decode))
+    audio = np.ones(16000, dtype=np.float32)
+    assert transcriber.preview(audio[:0]) == ""
+    assert transcriber.preview(audio, "he") == "שלום"
+    assert transcriber.transcribe(audio).text == "שלום"
+    assert calls == [
+        dict(language="he", vad_filter=True, beam_size=1, temperature=0.0),
+        dict(language=None, vad_filter=True, initial_prompt=None),
+    ]

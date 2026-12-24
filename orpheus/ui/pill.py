@@ -11,7 +11,7 @@ from PySide6.QtGui import (
     QAccessible, QAccessibleEvent, QBrush, QColor, QFontMetricsF,
     QGuiApplication, QLinearGradient, QPainter, QPen, QScreen,
 )
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QLabel, QWidget
 
 try:
     from PySide6.QtGui import QAccessibleAnnouncementEvent
@@ -93,6 +93,27 @@ class PillOverlay(QWidget):
         self.setFixedSize(self.WIDTH, self.HEIGHT)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setWindowTitle("Orpheus status")
+        self._preview = QLabel(
+            self,
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.WindowDoesNotAcceptFocus
+            | Qt.WindowType.WindowTransparentForInput
+            | Qt.WindowType.Tool,
+        )
+        self._preview.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self._preview.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._preview.setTextFormat(Qt.TextFormat.PlainText)
+        self._preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._preview.setAccessibleName("Live transcript")
+        preview_font = self._preview.font()
+        preview_font.setPointSizeF(max(11.0, preview_font.pointSizeF()))
+        self._preview.setFont(preview_font)
+        self._preview.setStyleSheet(
+            f"background-color: {_SURFACE.name()}; color: {_TEXT.name()};"
+            "border: 1px solid #383b42; padding: 6px 12px;"
+        )
+        self._preview_text = ""
         self._motion_override = reduced_motion
         self._reduced_motion = (not _client_area_animations_enabled()
                                 if reduced_motion is None else bool(reduced_motion))
@@ -134,6 +155,8 @@ class PillOverlay(QWidget):
             state = "transcribing"
         if state not in _LABELS and state != "idle":
             raise ValueError(f"Unknown pill state: {state}")
+        if state != "listening" or self._state != "listening":
+            self.set_live_preview("")
         if state == "idle":
             self._hold_timer.stop()
             if self._reduced_motion:
@@ -183,6 +206,18 @@ class PillOverlay(QWidget):
         if self._reduced_motion and self._state == "listening":
             self._shown = list(self._levels)
             self.update()
+
+    @Slot(str)
+    def set_live_preview(self, text: str) -> None:
+        self._preview_text = (
+            " ".join(text.split()) if self._state == "listening" else ""
+        )
+        if not self._preview_text:
+            self._preview.hide()
+            self._preview.clear()
+            self._preview.setAccessibleDescription("")
+            return
+        self._reposition()
 
     @Slot(str)
     def set_message(self, text: str) -> None:
@@ -270,6 +305,28 @@ class PillOverlay(QWidget):
         x = min(max(geo.left(), desired_x), max_x)
         y = min(max(geo.top(), desired_y), max_y)
         self.move(x, y)
+        if self._preview_text:
+            self._place_preview(geo)
+
+    def _place_preview(self, geo) -> None:
+        metrics = self._preview.fontMetrics()
+        width = min(520, geo.width() - 16)
+        height = metrics.height() + 14
+        y = self.y() - height - 8
+        if width <= 26 or y < geo.top():
+            self._preview.hide()
+            return
+        visible_text = metrics.elidedText(
+            self._preview_text, Qt.TextElideMode.ElideLeft, width - 26
+        )
+        self._preview.setText(visible_text)
+        self._preview.setAccessibleDescription(visible_text)
+        self._preview.setFixedSize(width, height)
+        x = min(max(self.geometry().center().x() - width // 2, geo.left()),
+                geo.right() - width + 1)
+        self._preview.move(x, y)
+        if self.isVisible():
+            self._preview.show()
 
     # -- animation ------------------------------------------------------------
 

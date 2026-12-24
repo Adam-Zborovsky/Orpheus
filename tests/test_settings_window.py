@@ -55,6 +55,7 @@ def test_settings_roundtrip_preserves_unedited_values_and_custom_device(
         ollama_url="https://localhost:11434/custom", ollama_model="custom:tag",
         cleanup_prompt="Custom prompt", vocabulary=["Name", "Term"],
         delivery="paste", history_enabled=False,
+        live_transcription=True,
     )
     window = SettingsWindow(original)
     current = window._current_settings()
@@ -159,3 +160,14 @@ def test_vocabulary_is_available_without_llm_cleanup(qapp, monkeypatch):
     assert window._vocabulary.height() <= 96
     assert window._current_settings().vocabulary == ["Orpheus"]
     window.close()
+
+
+def test_live_transcription_toggle_is_saved_and_explained(qapp, monkeypatch):
+    monkeypatch.setattr(AudioCapture, "list_devices", lambda: [])
+    window = SettingsWindow(Settings())
+    assert not window._live_transcription.isChecked()
+    assert "final transcript is inserted once" in window._live_transcription.toolTip()
+    window._live_transcription.setChecked(True)
+    assert window._current_settings().live_transcription is True
+    window._live_transcription.setChecked(False)
+    assert window._current_settings().live_transcription is False

@@ -128,6 +128,10 @@ class SettingsWindow(QDialog):
         self._delivery.setCurrentIndex(self._delivery.findData(settings.delivery))
         self._history_enabled = QCheckBox("Save transcript history")
         self._history_enabled.setChecked(settings.history_enabled)
+        self._live_transcription = QCheckBox("Show live transcription while recording")
+        self._live_transcription.setToolTip(
+            "Preview recognized text during recording. The final transcript is inserted once when recording stops.")
+        self._live_transcription.setChecked(settings.live_transcription)
         self._show_history = QPushButton("Show transcription history")
         self._show_history.clicked.connect(self.history_requested.emit)
 
@@ -254,6 +258,7 @@ class SettingsWindow(QDialog):
         form = QFormLayout(group)
         form.addRow("Text delivery", self._delivery)
         form.addRow("", self._history_enabled)
+        form.addRow("", self._live_transcription)
         form.addRow("", self._show_history)
         return group
 
@@ -317,6 +322,7 @@ class SettingsWindow(QDialog):
                         if line.strip()],
             delivery=self._delivery.currentData(),
             history_enabled=self._history_enabled.isChecked(),
+            live_transcription=self._live_transcription.isChecked(),
         )
 
     def _show_error(self, message: str, settings: Settings | None = None) -> None:
@@ -342,6 +348,7 @@ class SettingsWindow(QDialog):
             "vocabulary": self._vocabulary,
             "delivery": self._delivery,
             "history_enabled": self._history_enabled,
+            "live_transcription": self._live_transcription,
         }
         field = field_by_name.get(field_name)
         if field in (self._device_mode, self._compute,
