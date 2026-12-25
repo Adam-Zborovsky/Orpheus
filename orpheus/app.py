@@ -14,11 +14,12 @@ from typing import Callable
 
 from PySide6.QtCore import QObject, QThread, QTimer, Qt, Signal, Slot
 
-from .audio import AudioCapture, AudioStopError
+from .audio import AudioCapture, AudioStopError, SAMPLE_RATE
 from .cleanup import Cleanup, OllamaProvider
 from .diagnostics import record_event
 from .history import HistoryStore
 from .injector import DeliveryError, TextInjector, foreground_target
+from .live import LiveWriter, phrase_end
 from .settings import Settings, default_config_path
 from .transcriber import Transcriber
 
@@ -143,6 +144,30 @@ class Session:
     target: object
     cancel: threading.Event = field(default_factory=threading.Event)
     recovery_id: int | None = None
+    writer: LiveWriter = field(default_factory=LiveWriter)
+
+
+def finish_live(session, audio, transcriber, injector, history):
+    writer = session.writer
+    error = None
+    try:
+        writer.append(audio[writer.cursor:], session, transcriber, injector)
+    except Exception:
+        error = "Could not transcribe the remaining speech. Earlier text was retained."
+    text = "".join(writer.parts)
+    if writer.blocked:
+        error = (error or "") + " Live insertion stopped. Review the transcript in Recover text."
+    result = PipelineResult(bool(text) and not error, text, text, error=error,
+                            partial=writer.partial, cancelled=session.cancel.is_set())
+    if result.cancelled or not text:
+        return result
+    if session.settings.history_enabled:
+        try:
+            result.history_id = history.add(text, text, duration_s=audio.size / SAMPLE_RATE)
+        except Exception:
+            result.history_failed = True
+            result.notice = "History could not be saved. Open Recover text to copy the transcript."
+    return result
 
 
 @dataclass
@@ -409,7 +434,7 @@ class AppController(QObject):
     def _on_limit(self, session_id):
         if (not self._shutting_down and self._session is not None
                 and self._session.id == session_id and self._machine.state is State.LISTENING):
-            self.notice.emit("Recording limit reached. Transcribing the complete recording.")
+            self.notice.emit("Recording limit reached. Finishing dictation.")
             record_event("capture_limit")
             self._stop_recording()
 
@@ -461,7 +486,7 @@ class AppController(QObject):
                 self.state_changed.emit("error")
                 return
             self._machine.state = State.LISTENING
-            if self._session.settings.live_transcription:
+            if self._session.settings.live_transcription or self._session.settings.live_typing:
                 self._preview_samples = 0
                 self._preview_timer.start()
             self.target_changed.emit(self._session.target)
@@ -478,6 +503,20 @@ class AppController(QObject):
                 or self._preview_active or self._pipeline_active
                 or self._preload_generation is not None
                 or not self._transcriber.active_device):
+            return
+        if session.settings.live_typing:
+            try:
+                audio = self._capture.unread(session.writer.cursor)
+                end = phrase_end(audio)
+            except Exception:
+                self._clear_preview()
+                self.notice.emit("Live updates stopped. Remaining speech will be processed on stop.")
+                return
+            if end:
+                self._preview_active = True
+                self._spawn(partial(session.writer.append, audio[:end], session,
+                                    self._transcriber, _SessionInjector(self._injector, session)),
+                            partial(self._on_preview_done, session))
             return
         try:
             samples, audio = self._capture.preview_snapshot()
@@ -498,6 +537,13 @@ class AppController(QObject):
                 and self._preview_timer.isActive()):
             if isinstance(result, Exception):
                 self._clear_preview()
+                self.notice.emit("Live updates stopped. Remaining speech will be processed on stop.")
+            elif session.settings.live_typing:
+                if session.writer.blocked:
+                    self._clear_preview()
+                    self.notice.emit("Insertion stopped. Stop dictation to recover the transcript.")
+                else:
+                    self._request_preview()
             else:
                 self.live_preview.emit(result)
         self._launch_pending()
@@ -542,6 +588,10 @@ class AppController(QObject):
         self._pipeline_active = True
         transcriber, cleanup = self._transcriber, self._cleanup
         injector, history = _SessionInjector(self._injector, session), self._history
+        if session.settings.live_typing:
+            self._spawn(partial(finish_live, session, audio, transcriber, injector, history),
+                        partial(self._on_pipeline_done, session))
+            return
         self._spawn(lambda: run_pipeline(
             audio, session.settings, transcriber, cleanup, injector, history,
             is_cancelled=session.cancel.is_set,

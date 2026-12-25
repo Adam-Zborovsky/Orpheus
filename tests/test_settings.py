@@ -133,3 +133,13 @@ def test_atomic_replace_failure_keeps_existing_bytes(tmp_path: Path, monkeypatch
         save_settings(path, Settings(language="he"))
     assert path.read_bytes() == b"existing valid config"
     assert list(tmp_path.glob("*.tmp")) == []
+
+
+def test_live_typing_round_trip_and_legacy_preview(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text("live_transcription = true", encoding="utf-8")
+    assert not load_settings(path).live_typing
+    save_settings(path, Settings(live_typing=True))
+    assert load_settings(path).live_typing
+    with pytest.raises(SettingsError, match="live_typing"):
+        validate_settings(Settings(live_typing="false"))

@@ -165,9 +165,10 @@ def test_vocabulary_is_available_without_llm_cleanup(qapp, monkeypatch):
 def test_live_transcription_toggle_is_saved_and_explained(qapp, monkeypatch):
     monkeypatch.setattr(AudioCapture, "list_devices", lambda: [])
     window = SettingsWindow(Settings())
-    assert not window._live_transcription.isChecked()
-    assert "final transcript is inserted once" in window._live_transcription.toolTip()
-    window._live_transcription.setChecked(True)
+    assert window._live_transcription.currentIndex() == 0
+    assert "skips cleanup" in window._live_transcription.toolTip()
+    window._live_transcription.setCurrentIndex(1)
     assert window._current_settings().live_transcription is True
-    window._live_transcription.setChecked(False)
+    window._live_transcription.setCurrentIndex(2)
+    assert window._current_settings().live_typing
     assert window._current_settings().live_transcription is False

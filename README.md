@@ -6,15 +6,19 @@ Local voice dictation for Windows. Press a global shortcut, speak, then press it
 
 - The default shortcut is `Ctrl+Alt+Space`; existing custom shortcuts, including modifier-only `Ctrl+Alt`, are preserved.
 - Press once to record and again to stop. During transcription or cleanup, the shortcut cancels that session.
-- Recordings retain their beginning and stop automatically at **30 minutes**, then transcribe the complete captured audio. No rolling five-minute overwrite.
+- Recordings retain their beginning and stop automatically at **30 minutes**, then finish any remaining transcription. No rolling five-minute overwrite.
 - Successful CPU startup is silent. The tray and Settings show model readiness and the active backend/precision.
 - Right-click the tray icon for **Settings**, **Transcription history**, **Recover text / errors**, and **Quit**.
 
-### Live transcription
+### Live typing
 
-In Settings under **History and delivery**, enable **Show live transcription while recording** to see provisional words while you speak. Press your usual shortcut once to start and again to finish. You can release the keys immediately. The preview covers the latest 12 seconds of audio. Words can change or scroll away as you speak. Slower machines may skip updates.
+Choose **Settings → History and delivery → Dictation mode → Type while speaking**. Focus the destination field. Press the usual shortcut once to start and again to stop.
 
-On stop, Orpheus transcribes the entire recording, applies your usual cleanup and history settings, and inserts the result once. This final pass can take time. Preview text stays out of the clipboard, history, and destination app. Leave the option off for the original recording workflow.
+Orpheus transcribes phrases during recording and appends them using your selected text delivery method. It looks for pauses and uses larger batches when recognition falls behind. Stopping finishes any in-flight phrase and processes only unread audio. Slow machines can still have a backlog. Short recordings may finish before the first phrase is ready.
+
+Keep the cursor in the original field. Orpheus checks the foreground window and process before insertion. It cannot detect every cursor move within the same app. If insertion fails, stop recording and review **Recover text / errors** before retrying. Previously inserted text stays in place.
+
+Live typing skips LLM cleanup and saves a single transcript on completion when history is enabled. Punctuation and words near phrase boundaries may differ from a full pass. Choose **Preview while recording** for temporary captions with full transcription and optional cleanup on stop, or **Insert after stopping** for the original workflow.
 
 ![Settings](docs/reviews/2026-10-23/after/settings.png)
 
@@ -24,7 +28,7 @@ The captures above use synthetic data and native Windows widgets.
 
 ## Recovery and delivery
 
-A completed transcript is saved to history before automatic insertion when history is enabled. A failed insertion, changed destination, or history-write failure leaves a recovery copy available from the tray. Cleanup failures fall back to the raw transcript.
+With history enabled, live typing saves one row at the end. Other modes save before insertion. A failed insertion, changed destination, or history-write failure leaves a recovery copy available from the tray. Cleanup failures fall back to the raw transcript.
 
 Recovery offers explicit copy, dismiss, and retry actions. Retry is armed first: focus the intended text field and press the dictation shortcut to confirm insertion. If insertion was partial, review the destination before retrying to avoid duplicates. Unsaved recovery copies require acknowledgement before dismissal; quitting with unfinished or unsaved work asks for confirmation.
 

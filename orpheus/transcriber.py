@@ -119,13 +119,14 @@ class Transcriber:
         return " ".join(seg.text.strip() for seg in segments).strip()
 
     def transcribe(self, audio: np.ndarray, language_mode: str = "auto",
-                   vocabulary: list[str] = ()) -> TranscriptionResult:
+                   vocabulary: list[str] = (), *, fast: bool = False) -> TranscriptionResult:
         self.load()
         segments, info = self._model.transcribe(
             audio,
             language=resolve_language(language_mode),
             initial_prompt=build_initial_prompt(list(vocabulary)),
             vad_filter=True,
+            **({"beam_size": 1, "temperature": 0.0} if fast else {}),
         )
         text = " ".join(seg.text.strip() for seg in segments).strip()
         return TranscriptionResult(text=text, language=info.language,

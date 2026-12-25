@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import threading
-from collections import deque
+from bisect import bisect_right
 from typing import Callable
 
 import numpy as np
@@ -45,7 +45,8 @@ class RingBuffer:
                  samplerate: int = SAMPLE_RATE):
         self._max_samples = _sample_limit(max_seconds, samplerate)
         self._samplerate = samplerate
-        self._chunks: deque[np.ndarray] = deque()
+        self._chunks: list[np.ndarray] = []
+        self._ends: list[int] = []
         self._samples = 0
         self._reached = False
         self._lock = threading.Lock()
@@ -63,10 +64,23 @@ class RingBuffer:
             if retained.size:
                 self._chunks.append(retained)
                 self._samples += retained.size
+                self._ends.append(self._samples)
             if self._samples >= self._max_samples:
                 self._reached = True
                 return True
             return False
+
+    def unread(self, start: int) -> np.ndarray:
+        """Copy at most 24 seconds from the first unprocessed sample."""
+        with self._lock:
+            if self._samples - start < 2 * self._samplerate:
+                return np.empty(0, dtype=np.float32)
+            first = bisect_right(self._ends, start)
+            end = start + 24 * self._samplerate
+            parts = self._chunks[first:bisect_right(self._ends, end) + 1]
+            offset = start - (self._ends[first - 1] if first else 0)
+        parts[0] = parts[0][offset:]
+        return np.concatenate(parts)[:24 * self._samplerate]
 
     def snapshot_tail(self, seconds: float) -> tuple[int, np.ndarray]:
         """Return cumulative sample count and an independent recent window."""
@@ -98,6 +112,7 @@ class RingBuffer:
     def clear(self) -> None:
         with self._lock:
             self._chunks.clear()
+            self._ends.clear()
             self._samples = 0
             self._reached = False
 
@@ -134,6 +149,9 @@ class AudioCapture:
     def is_recording(self) -> bool:
         with self._lock:
             return self._active
+
+    def unread(self, start: int) -> np.ndarray:
+        return self._buffer.unread(start)
 
     def preview_snapshot(self) -> tuple[int, np.ndarray]:
         return self._buffer.snapshot_tail(12)

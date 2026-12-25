@@ -67,6 +67,7 @@ class Settings:
     delivery: str = "type"  # type | paste
     history_enabled: bool = True
     live_transcription: bool = False
+    live_typing: bool = False
 
 
 class SettingsError(ValueError):
@@ -95,7 +96,7 @@ def validate_settings(settings: Settings) -> None:
         if not isinstance(getattr(settings, name), str):
             raise SettingsError(f"{name}: expected a string")
 
-    for name in ("cleanup_enabled", "history_enabled", "live_transcription"):
+    for name in ("cleanup_enabled", "history_enabled", "live_transcription", "live_typing"):
         if type(getattr(settings, name)) is not bool:
             raise SettingsError(f"{name}: expected true or false")
 

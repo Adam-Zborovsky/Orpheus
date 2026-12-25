@@ -128,10 +128,14 @@ class SettingsWindow(QDialog):
         self._delivery.setCurrentIndex(self._delivery.findData(settings.delivery))
         self._history_enabled = QCheckBox("Save transcript history")
         self._history_enabled.setChecked(settings.history_enabled)
-        self._live_transcription = QCheckBox("Show live transcription while recording")
+        self._live_transcription = QComboBox()
+        self._live_transcription.addItems([
+            "Insert after stopping", "Preview while recording", "Type while speaking"])
+        self._live_transcription.setCurrentIndex(
+            2 if settings.live_typing else int(settings.live_transcription))
         self._live_transcription.setToolTip(
-            "Preview recognized text during recording. The final transcript is inserted once when recording stops.")
-        self._live_transcription.setChecked(settings.live_transcription)
+            "Type while speaking inserts phrases directly and skips cleanup. "
+            "Keep the cursor in the original field. Preview inserts only after stopping.")
         self._show_history = QPushButton("Show transcription history")
         self._show_history.clicked.connect(self.history_requested.emit)
 
@@ -258,7 +262,13 @@ class SettingsWindow(QDialog):
         form = QFormLayout(group)
         form.addRow("Text delivery", self._delivery)
         form.addRow("", self._history_enabled)
-        form.addRow("", self._live_transcription)
+        form.addRow("Dictation mode", self._live_transcription)
+        note = QLabel("Keep the cursor in the original field. Live typing skips LLM cleanup.")
+        note.setWordWrap(True)
+        note.setVisible(self._live_transcription.currentIndex() == 2)
+        self._live_transcription.currentIndexChanged.connect(
+            lambda index: note.setVisible(index == 2))
+        form.addRow(note)
         form.addRow("", self._show_history)
         return group
 
@@ -322,7 +332,8 @@ class SettingsWindow(QDialog):
                         if line.strip()],
             delivery=self._delivery.currentData(),
             history_enabled=self._history_enabled.isChecked(),
-            live_transcription=self._live_transcription.isChecked(),
+            live_transcription=self._live_transcription.currentIndex() == 1,
+            live_typing=self._live_transcription.currentIndex() == 2,
         )
 
     def _show_error(self, message: str, settings: Settings | None = None) -> None:
